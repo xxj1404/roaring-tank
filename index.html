@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>咆哮坦克 ROARING TANK — 3D 声控坦克大战</title>
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+
+    <!-- World-space projected overlays (enemy HP bars & damage numbers) -->
+    <div id="world-overlay" aria-hidden="true"></div>
+
+    <!-- In-Game HUD -->
+    <div id="hud" class="hud hidden">
+      <!-- Top Left: Armor, Wave, Score -->
+      <div class="hud-panel hud-top-left">
+        <div class="hp-row">
+          <span class="hp-label">🛡️ 坦克装甲</span>
+          <span id="hud-hp-text" class="hp-value">300 / 300</span>
+        </div>
+        <div class="bar-track hp-track">
+          <div id="hud-hp-fill" class="bar-fill hp-fill" style="width: 100%"></div>
+        </div>
+        <div class="meta-row">
+          <span id="hud-wave" class="badge badge-amber">第 1 / 6 波</span>
+          <span id="hud-enemies" class="badge badge-slate">敌军: 0</span>
+          <span id="hud-score" class="badge badge-sky">得分: 0</span>
+        </div>
+        <div id="hud-overdrive" class="overdrive-pill hidden">⚡ 咆哮过载激活中!</div>
+      </div>
+
+      <!-- Top Center: Wave Alert & Easter Egg Banner -->
+      <div class="hud-top-center">
+        <div id="wave-toast" class="wave-toast hidden">
+          <div id="wave-toast-title" class="wave-toast-title"></div>
+          <div id="wave-toast-sub" class="wave-toast-sub"></div>
+          <div id="wave-toast-tip" class="wave-toast-tip"></div>
+        </div>
+        <div id="easter-banner" class="easter-banner hidden">
+          <div id="easter-banner-jp" class="easter-banner-jp"></div>
+          <div id="easter-banner-cn" class="easter-banner-cn"></div>
+        </div>
+      </div>
+
+      <!-- Top Right: Quick Utility Buttons -->
+      <div class="hud-top-right">
+        <button id="btn-hud-soundlab" class="hud-btn hud-btn-accent" title="打开试音与校准台 (T)">
+          🎙️ 试音校准 <kbd>T</kbd>
+        </button>
+        <button id="btn-hud-codex" class="hud-btn" title="查看武器克制与隐藏彩蛋 (H)">
+          📖 图鉴 <kbd>H</kbd>
+        </button>
+        <button id="btn-hud-mute" class="hud-btn" title="开关游戏音效">🔊</button>
+        <button id="btn-hud-pause" class="hud-btn" title="暂停游戏 (Esc)">⏸ <kbd>Esc</kbd></button>
+      </div>
+
+      <!-- Bottom Dock: Flex row prevents any overlap at any viewport size -->
+      <div class="hud-bottom-dock">
+        <!-- Bottom Left: Tactical Minimap Radar -->
+        <div class="hud-panel hud-bottom-left">
+          <canvas id="radar-canvas" width="128" height="128"></canvas>
+          <div class="radar-legend">
+            <span><i class="dot dot-inf"></i>步兵</span>
+            <span><i class="dot dot-air"></i>空中</span>
+            <span><i class="dot dot-arm"></i>重甲</span>
+            <span><i class="dot dot-heal"></i>维修</span>
+          </div>
+        </div>
+
+        <!-- Bottom Center: Voice Roar Meter & 4 Weapon Cards -->
+        <div class="hud-panel hud-bottom-center">
+          <div class="voice-meter-header">
+            <span id="hud-voice-status" class="voice-status-tag">🎙️ 点击开启麦克风</span>
+            <span id="hud-power-badge" class="power-badge">待机 · 1.00x</span>
+            <span id="hud-transcript-pill" class="transcript-pill">喊出音效即可开炮</span>
+          </div>
+          <div class="roar-meter-track">
+            <div id="hud-roar-fill" class="roar-meter-fill" style="width: 0%"></div>
+            <div id="hud-roar-gate" class="roar-gate-mark" style="left: 22%" title="触发底噪阈值"></div>
+          </div>
+          <div class="roar-zone-caption">
+            <span>底噪</span>
+            <span>轻声 1.0x</span>
+            <span>战吼 1.7x</span>
+            <span>破音咆哮 2.8x!</span>
+          </div>
+          <div id="hud-weapons-grid" class="weapons-grid"></div>
+        </div>
+
+        <!-- Bottom Right: Mic Quick Controls & Assist Mode -->
+        <div class="hud-panel hud-bottom-right">
+          <div class="quick-row">
+            <button id="btn-hud-mic" class="mini-btn mini-btn-primary">🎤 开启麦</button>
+            <button id="btn-hud-lang" class="mini-btn" title="切换语音识别语言以方便喊出日语忍术彩蛋">
+              🌐 中/英
+            </button>
+          </div>
+          <div class="quick-row">
+            <button id="btn-hud-assist" class="mini-btn" title="无麦或静音环境可用 1-4 选武器 + 按住空格蓄力开火">
+              ⌨️ 辅助: 关
+            </button>
+            <button id="btn-hud-hints" class="mini-btn" title="显示或隐藏敌人头顶克制提示">
+              🏷️ 提示: 开
+            </button>
+          </div>
+          <div class="controls-hint">
+            <span><kbd>WASD</kbd> 驾驶</span>
+            <span>🖱️ 瞄准</span>
+            <span>🗣️ 喊声开炮</span>
+          </div>
+          <div id="assist-charge-wrap" class="assist-charge-wrap hidden">
+            <div class="assist-charge-label">按住 <kbd>Space</kbd> / 左键 蓄力模拟音量</div>
+            <div class="bar-track"><div id="assist-charge-fill" class="bar-fill assist-fill" style="width: 0%"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Title Screen Overlay -->
+    <div id="screen-title" class="modal-backdrop title-backdrop">
+      <div class="title-card">
+        <div class="title-badge">3D 声控装甲作战 · WEBGL</div>
+        <h1 class="game-title">咆哮坦克 <span>ROARING TANK</span></h1>
+        <p class="game-subtitle">
+          操作坦克迎战步兵、无人机、暗堡与重甲编队——<strong>用你的声音喊出武器音效开炮</strong>，声音越大，威力与特效越爆炸！
+        </p>
+
+        <!-- Live Mic Quick Bar on Title Screen -->
+        <div class="title-mic-bar">
+          <button id="btn-title-mic" class="btn btn-mic">🎤 开启麦克风并试音</button>
+          <div class="title-mic-meter-wrap">
+            <div class="title-mic-top">
+              <span id="title-mic-status">尚未开启麦克风（也可先进入靶场或使用键盘辅助）</span>
+              <span id="title-mic-db">-- dB</span>
+            </div>
+            <div class="bar-track">
+              <div id="title-mic-fill" class="bar-fill mic-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Action Buttons -->
+        <div class="title-actions">
+          <button id="btn-start-campaign" class="btn btn-primary btn-lg">⚔️ 开始实战战役</button>
+          <button id="btn-start-training" class="btn btn-secondary btn-lg">🎯 进入试音靶场</button>
+          <button id="btn-open-soundlab" class="btn btn-outline btn-lg">🎙️ 试音与校准台</button>
+        </div>
+
+        <!-- 4-Card Voice Weapon Cheat Sheet -->
+        <div class="cheat-grid">
+          <div class="cheat-card" style="--accent: #38bdf8">
+            <div class="cheat-cue">「哒哒哒」</div>
+            <div class="cheat-name">高射机枪</div>
+            <div class="cheat-role">克制无人机 / 空中单位 (2.4x)</div>
+          </div>
+          <div class="cheat-card" style="--accent: #fb923c">
+            <div class="cheat-cue">「呼—— / 嘶——」</div>
+            <div class="cheat-name">烈焰喷射</div>
+            <div class="cheat-role">克制步兵群 & 暗堡 (2.3x)</div>
+          </div>
+          <div class="cheat-card" style="--accent: #facc15">
+            <div class="cheat-cue">「BOOM / 轰!」</div>
+            <div class="cheat-name">高爆榴弹</div>
+            <div class="cheat-role">低音喊出 · 炸步兵/暗堡（对空无效）</div>
+          </div>
+          <div class="cheat-card" style="--accent: #a855f7">
+            <div class="cheat-cue">「哔—— / Biu!」</div>
+            <div class="cheat-name">穿甲尾翼弹</div>
+            <div class="cheat-role">高音/口哨 · 克重坦/装甲车（对空无效）</div>
+          </div>
+        </div>
+
+        <div class="title-easter-teaser">
+          ✨ <strong>隐藏彩蛋奥义：</strong>试试用日语大喊「<strong>火遁·豪火球の術</strong>」、或者「<strong>龟派气功</strong>」「<strong>Excalibur</strong>」释放毁天灭地的奥义！
+        </div>
+      </div>
+    </div>
+
+    <!-- Sound Check & Calibration Studio Modal -->
+    <div id="modal-soundlab" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <div>
+            <h2>🎙️ 试音与校准实验室</h2>
+            <p class="modal-desc">实时查看波形、声学特征与识别结果，自由校准灵敏度并试射每种武器与彩蛋</p>
+          </div>
+          <button id="btn-close-soundlab" class="btn btn-close" aria-label="关闭">✕ 关闭</button>
+        </div>
+
+        <div class="soundlab-grid">
+          <!-- Left: Mic Monitor & Calibration -->
+          <div class="lab-col">
+            <div class="lab-section">
+              <div class="lab-section-head">
+                <h3>1. 麦克风状态与实时频谱</h3>
+                <button id="btn-lab-mic-toggle" class="mini-btn mini-btn-primary">🎤 开启麦克风</button>
+              </div>
+              <div id="lab-mic-message" class="lab-notice">点击「开启麦克风」即可实时监测你的声音波形与分贝。</div>
+              <div class="scope-box">
+                <canvas id="lab-scope-canvas" width="440" height="118"></canvas>
+                <div class="scope-labels">
+                  <span>实时波形（上） & 频谱分布（下）</span>
+                  <span id="lab-live-db">-- dBFS</span>
+                </div>
+              </div>
+              <div class="lab-meter-row">
+                <div class="roar-meter-track">
+                  <div id="lab-roar-fill" class="roar-meter-fill" style="width: 0%"></div>
+                  <div id="lab-roar-gate" class="roar-gate-mark" style="left: 22%"></div>
+                </div>
+                <div class="lab-power-readout">
+                  <span id="lab-power-mult">威力倍率: 1.00x</span>
+                  <span id="lab-vfx-mult">特效倍率: 0.85x</span>
+                </div>
+              </div>
+              <div class="cal-row">
+                <button id="btn-lab-autocal" class="btn btn-secondary">🪄 2秒自动校准环境底噪</button>
+                <span id="lab-cal-status" class="cal-status">保持安静 2 秒，自动设定最佳触发门限</span>
+              </div>
+            </div>
+
+            <div class="lab-section">
+              <h3>2. 灵敏度与识别参数</h3>
+              <label class="slider-row">
+                <span>底噪触发门限（越高越防误触） <strong id="val-gate">-28 dB</strong></span>
+                <input id="slider-gate" type="range" min="-50" max="-10" step="1" value="-28" />
+              </label>
+              <label class="slider-row">
+                <span>麦克风增益 <strong id="val-gain">1.00x</strong></span>
+                <input id="slider-gain" type="range" min="0.4" max="2.5" step="0.05" value="1.0" />
+              </label>
+              <div class="lab-toggles">
+                <label class="checkbox-label">
+                  <input id="chk-lab-ptt" type="checkbox" />
+                  <span>按住说话模式（按住 <kbd>V</kbd> 或鼠标右键时才识别，彻底消除环境噪音误触）</span>
+                </label>
+                <label class="checkbox-label">
+                  <input id="chk-lab-ns" type="checkbox" checked />
+                  <span>浏览器环境降噪（推荐开启，过滤风扇/空调声；切换后自动重启麦）</span>
+                </label>
+              </div>
+              <label class="slider-row">
+                <span>语音识别语言（彩蛋与关键词）</span>
+                <select id="select-speech-lang" class="lab-select">
+                  <option value="zh-CN">中文/英文通用（支持火遁豪火球之术、boom、哒哒哒）</option>
+                  <option value="ja-JP">日语专精 ja-JP（最适合喊「火遁・豪火球の術 / かめはめ波」）</option>
+                  <option value="en-US">English en-US（BOOM / Biu / Excalibur / Kamehameha）</option>
+                </select>
+              </label>
+              <div class="slider-split">
+                <label class="slider-row">
+                  <span>游戏音效音量 <strong id="val-sfx">85%</strong></span>
+                  <input id="slider-sfx" type="range" min="0" max="100" step="5" value="85" />
+                </label>
+                <label class="slider-row">
+                  <span>画面震动强度 <strong id="val-shake">85%</strong></span>
+                  <input id="slider-shake" type="range" min="0" max="100" step="5" value="85" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Live Classifier & Sound Practice -->
+          <div class="lab-col">
+            <div class="lab-section">
+              <div class="lab-section-head">
+                <h3>3. 实时发音识别与示范</h3>
+                <span id="lab-winner-pill" class="badge badge-slate">等待发声...</span>
+              </div>
+              <div id="lab-reason" class="lab-reason">对着麦克风试试喊「哒哒哒」「呼——」「BOOM」「高音哔—— / 吹口哨」</div>
+              <div id="lab-weapon-bars" class="lab-weapon-bars"></div>
+              <div class="lab-sim-row">
+                <span>模拟试射音量: <strong id="val-sim-vol">75% (2.3x)</strong></span>
+                <input id="slider-sim-vol" type="range" min="15" max="100" step="5" value="75" />
+              </div>
+            </div>
+
+            <div class="lab-section">
+              <h3>4. 语音转写 & 彩蛋奥义测试</h3>
+              <div class="transcript-box">
+                <span class="transcript-tag">实时转写</span>
+                <span id="lab-transcript-text">（开启麦克风后，说话内容会显示在此处）</span>
+              </div>
+              <div class="text-test-row">
+                <input
+                  id="input-text-cmd"
+                  type="text"
+                  placeholder="输入台词模拟语音，例如：火遁豪火球之术 / かとん ごうかきゅうのじゅつ"
+                />
+                <button id="btn-submit-text-cmd" class="btn btn-primary">发送试射</button>
+              </div>
+              <div id="lab-easter-buttons" class="easter-quick-grid"></div>
+              <div class="assist-note">
+                <label class="checkbox-label">
+                  <input id="chk-lab-assist" type="checkbox" />
+                  <span>开启「键盘无麦辅助模式」（按 1~4 切换武器，按住 Space 或鼠标左键蓄力模拟音量开火）</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Codex / Counter Matrix & Easter Egg Guide Modal -->
+    <div id="modal-codex" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <div>
+            <h2>📖 武器克制表与隐藏彩蛋图鉴</h2>
+            <p class="modal-desc">克制武器可造成 1.6x~2.4x 暴击伤害；非克制武器伤害一律减半（0.5x），高爆/穿甲对无人机无效！</p>
+          </div>
+          <button id="btn-close-codex" class="btn btn-close">✕ 关闭</button>
+        </div>
+        <div class="codex-section">
+          <h3>兵种护甲克制倍率表</h3>
+          <div id="codex-matrix-wrap"></div>
+        </div>
+        <div class="codex-section">
+          <h3>隐藏声控彩蛋奥义</h3>
+          <div id="codex-easter-list" class="codex-easter-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="modal-pause" class="modal-backdrop hidden">
+      <div class="modal-card modal-sm">
+        <h2>⏸ 游戏已暂停</h2>
+        <p class="modal-desc">随时可以打开试音台校准麦克风，或前往试音靶场练习发音。</p>
+        <div class="stack-actions">
+          <button id="btn-pause-resume" class="btn btn-primary">▶ 继续战斗</button>
+          <button id="btn-pause-soundlab" class="btn btn-secondary">🎙️ 试音与校准台</button>
+          <button id="btn-pause-restart" class="btn btn-outline">🔄 重新开始本模式</button>
+          <button id="btn-pause-title" class="btn btn-ghost">🏠 返回主菜单</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory / Game Over Modal -->
+    <div id="modal-gameover" class="modal-backdrop hidden">
+      <div class="modal-card modal-md">
+        <div id="go-badge" class="title-badge">战役结算</div>
+        <h2 id="go-title">战斗胜利！</h2>
+        <p id="go-subtitle" class="modal-desc"></p>
+        <div id="go-stats" class="stats-grid"></div>
+        <div class="title-actions">
+          <button id="btn-go-endless" class="btn btn-primary hidden">🔥 继续挑战无尽模式</button>
+          <button id="btn-go-retry" class="btn btn-primary">🔄 再战一局</button>
+          <button id="btn-go-training" class="btn btn-secondary">🎯 前往试音靶场</button>
+          <button id="btn-go-title" class="btn btn-outline">🏠 返回主菜单</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
